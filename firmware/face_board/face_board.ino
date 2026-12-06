@@ -24,8 +24,8 @@
 #include "esp_system.h"
 
 // ====== CHANGE THESE: must be the SAME WiFi your laptop and Eye Board use ======
-const char* WIFI_SSID = "Dis";
-const char* WIFI_PASS = "disha@bts";
+const char* WIFI_SSID = "";
+const char* WIFI_PASS = "";
 // ===============================================================================
 
 #define ROTATION        1
