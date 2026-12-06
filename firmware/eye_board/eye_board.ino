@@ -26,11 +26,11 @@
 #include <time.h>
 
 // ====== CHANGE THESE ======
-const char* WIFI_SSID = "Dis";
-const char* WIFI_PASS = "disha@bts";
-const char* BOT_TOKEN = "8680737536:AAE1fPeT9TJFW9lV3pFrrIMwW9IhYfQOHLU";
-const char* CHAT_ID   = "8859696595";
-const char* FACE_IP   = "10.61.6.211";  // Set to the CURRENT Face Board IP from its TFT/Serial output
+const char* WIFI_SSID = "";
+const char* WIFI_PASS = "";
+const char* BOT_TOKEN = "";
+const char* CHAT_ID   = "";
+const char* FACE_IP   = "";  // Set to the CURRENT Face Board IP from its TFT/Serial output
 // ==========================
 
 #define ALERT_COOLDOWN_SECONDS  10     // gap between photos while movement continues
