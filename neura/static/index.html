@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neura — Multilingual, Energy-Aware Desk Assistant Robot</title>
+<meta name="description" content="Neura: an IoT desk assistant robot with voice interaction in English, Hindi and Kannada, energy-aware wake/sleep duty cycling, camera scene understanding with Telegram reporting, long-term memory and a smart scheduler.">
+<link rel="icon" href="/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=Noto+Sans+Kannada:wght@400;600&family=Noto+Sans+Devanagari:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="offline-banner" id="offline-banner">Backend not reachable — showing the static report. Start the server with <code>python3 -m neura</code> to enable the live console.</div>
+
+<nav class="nav"><div class="wrap">
+  <a class="logo" href="#top"><img src="/favicon.svg" alt="">NEURA</a>
+  <ul>
+    <li><a href="#abstract">Abstract</a></li><li><a href="#architecture">Architecture</a></li><li><a href="#modules">Modules</a></li>
+    <li><a href="#console">Live Console</a></li><li><a href="#energy">Energy</a></li><li><a href="#scheduler">Scheduler</a></li>
+    <li><a href="#memory">Memory</a></li><li><a href="#evaluation">Evaluation</a></li><li><a href="#hardware">Hardware</a></li><li><a href="#limits">Limitations</a></li>
+  </ul>
+  <div class="statusdots">
+    <span class="pill" id="pill-face"><i></i>face</span><span class="pill" id="pill-eye"><i></i>eye</span>
+    <span class="pill" id="pill-tg"><i></i>telegram</span><span class="pill" id="pill-brain"><i></i>llm</span><span class="pill" id="pill-power"><i></i>power</span>
+  </div>
+</div></nav>
+
+<header class="hero" id="top"><div class="wrap">
+  <div class="eyebrow">IoT · Embedded Systems · Conversational AI · Computer Vision</div>
+  <h1><span>Neura:</span> A Multilingual, Energy-Aware Desk Assistant Robot with Scene Understanding, Long-Term Memory and Smart Scheduling</h1>
+  <p class="sub">A distributed ESP32-based robot that listens in English, Hindi and Kannada, sees through a camera and reports to Telegram, remembers past interactions, plans the user's day, and duty-cycles itself to save energy.</p>
+  <div class="meta">
+    <span><b>Team:</b> Disha · Keerthana · Sukruthi</span>
+    <span><b>Institution:</b> ACS College of Engineering, Bengaluru</span>
+    <span><b>Version:</b> <span id="ver">2.0.0</span></span>
+    <span><b>Uptime:</b> <span id="uptime">–</span></span>
+  </div>
+  <div class="cta">
+    <a class="btn primary" href="#console">Open live console</a>
+    <a class="btn ghost" href="#architecture">System architecture</a>
+    <button class="btn ghost" id="btn-demo" type="button">▶ Run guided demo</button>
+  </div>
+</div></header>
+
+<main class="wrap">
+
+<!-- 1 ABSTRACT -->
+<section class="sec" id="abstract">
+  <div class="sec-head"><span class="no">01</span><h2>Abstract</h2></div>
+  <div class="abstract">
+    <h3>Abstract</h3>
+    <p>Desk assistants are typically cloud-dependent, English-only and permanently powered. <b>Neura</b> is a low-cost, locally orchestrated assistant robot built from two ESP32 boards and a Python control server. A <b>Face Board</b> (ESP32 + TFT) renders emotional state; an <b>Eye Board</b> (ESP32-S3 + OV7670) provides vision. The control server fuses speech input, a large language model, a vision-language model, persistent memory and a task scheduler behind a single web interface.</p>
+    <p>This release adds six capabilities: a de-duplicated single-flight <b>voice pipeline</b>; <b>energy-aware wake/sleep duty cycling</b> that gates processing while idle; <b>scene understanding</b> in which camera frames are described by a vision model and reported to <b>Telegram</b>; a <b>long-term memory</b> that recalls earlier conversations and stored facts; <b>trilingual interaction</b> (English, हिन्दी, ಕನ್ನಡ); and a <b>smart scheduler</b> that organises tasks and raises heads-up and due alerts.</p>
+    <p class="kw"><b>KEYWORDS —</b> assistant robot, ESP32, duty cycling, vision-language model, Telegram Bot API, retrieval-based memory, multilingual speech, task scheduling</p>
+  </div>
+  <ol class="contrib">
+    <li><div><b>Reliable voice interaction.</b> Request-ID and utterance-level de-duplication with a client echo guard remove repeated answers.</div></li>
+    <li><div><b>Energy-aware wake/sleep.</b> Sleep gates AI calls, suspends the camera stream, dims the display and lowers polling; saving is quantified with a duty-cycle model.</div></li>
+    <li><div><b>Scene understanding → Telegram.</b> Eye Board frame → vision-language model → natural-language report with the photo, on demand or on patrol.</div></li>
+    <li><div><b>Long-term memory.</b> Durable facts plus a 2,000-message log, searched by relevance and injected into the model context.</div></li>
+    <li><div><b>English · हिन्दी · ಕನ್ನಡ.</b> Script detection, localised replies and per-language speech recognition and synthesis.</div></li>
+    <li><div><b>Smart scheduler.</b> Natural-language tasks, priority-aware ordering, repeats, heads-up and due alerts on screen, voice and Telegram.</div></li>
+  </ol>
+</section>
+
+<!-- 2 ARCHITECTURE -->
+<section class="sec" id="architecture">
+  <div class="sec-head"><span class="no">02</span><h2>System Architecture</h2></div>
+  <p class="lead">A thin-client, hub-and-spoke design: the control server on the laptop is the single orchestrator; the microcontrollers act as network peripherals over HTTP on the local Wi-Fi, and cloud AI is used only for language and vision inference.</p>
+  <figure class="fig arch">
+    <svg viewBox="0 0 980 460" role="img" aria-label="Neura system architecture diagram">
+      <defs>
+        <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#6b7a93"/></marker>
+        <marker id="ah2" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M10 0L0 5L10 10z" fill="#6b7a93"/></marker>
+      </defs>
+      <!-- user side -->
+      <rect class="box" x="20" y="40" width="190" height="86" rx="10"/><text class="t-h" x="36" y="68">User interface</text><text class="t-s" x="36" y="88">Browser · Web Speech API</text><text class="t-s" x="36" y="105">EN · हिन्दी · ಕನ್ನಡ</text>
+      <rect class="box" x="20" y="170" width="190" height="86" rx="10"/><text class="t-h" x="36" y="198">Telegram app</text><text class="t-s" x="36" y="218">/photo /scene /tasks</text><text class="t-s" x="36" y="235">reports + alerts</text>
+      <rect class="box" x="20" y="300" width="190" height="86" rx="10"/><text class="t-h" x="36" y="328">Speaker / display</text><text class="t-s" x="36" y="348">Browser TTS · macOS say</text><text class="t-s" x="36" y="365">dashboard + alert banner</text>
+      <!-- core -->
+      <rect class="core" x="290" y="20" width="400" height="400" rx="14"/>
+      <text class="t-h" x="310" y="48" style="font-size:15px">Neura Core Server</text><text class="t-s" x="310" y="66">Python 3 · standard library · HTTP/JSON · threaded</text>
+      <g>
+        <rect class="mod" x="310" y="84" width="170" height="58" rx="8"/><text class="t-m" x="322" y="103">M1</text><text x="348" y="103" style="font-size:12.5px;font-weight:600">Voice pipeline</text><text class="t-s" x="322" y="123">dedupe · single-flight</text>
+        <rect class="mod" x="500" y="84" width="170" height="58" rx="8"/><text class="t-m" x="512" y="103">M2</text><text x="538" y="103" style="font-size:12.5px;font-weight:600">Energy manager</text><text class="t-s" x="512" y="123">wake/sleep · duty cycle</text>
+        <rect class="mod" x="310" y="154" width="170" height="58" rx="8"/><text class="t-m" x="322" y="173">M3</text><text x="348" y="173" style="font-size:12.5px;font-weight:600">Scene understanding</text><text class="t-s" x="322" y="193">frame → VLM → report</text>
+        <rect class="mod" x="500" y="154" width="170" height="58" rx="8"/><text class="t-m" x="512" y="173">M4</text><text x="538" y="173" style="font-size:12.5px;font-weight:600">Long-term memory</text><text class="t-s" x="512" y="193">facts · log · retrieval</text>
+        <rect class="mod" x="310" y="224" width="170" height="58" rx="8"/><text class="t-m" x="322" y="243">M5</text><text x="348" y="243" style="font-size:12.5px;font-weight:600">Multilingual layer</text><text class="t-s" x="322" y="263">detect · localise · TTS</text>
+        <rect class="mod" x="500" y="224" width="170" height="58" rx="8"/><text class="t-m" x="512" y="243">M6</text><text x="538" y="243" style="font-size:12.5px;font-weight:600">Smart scheduler</text><text class="t-s" x="512" y="263">NL parse · alerts · repeat</text>
+      </g>
+      <rect class="mod" x="310" y="300" width="360" height="46" rx="8"/><text x="326" y="322" style="font-size:12.5px;font-weight:600">Intent router</text><text class="t-s" x="326" y="338">sleep gate → memory → schedule → vision → tools → LLM</text>
+      <rect class="store" x="310" y="362" width="360" height="40" rx="8"/><text x="326" y="387" style="font-size:12.5px;font-weight:600">Persistent store</text><text class="t-s" x="430" y="387">neura_memory · neura_facts · neura_tasks (JSON)</text>
+      <!-- right: hardware + cloud -->
+      <rect class="hw" x="770" y="30" width="190" height="96" rx="10"/><text class="t-h" x="786" y="58">Face Board</text><text class="t-s" x="786" y="78">ESP32 · TFT display</text><text class="t-s" x="786" y="95">moods · mouth · backlight</text>
+      <rect class="hw" x="770" y="150" width="190" height="96" rx="10"/><text class="t-h" x="786" y="178">Eye Board</text><text class="t-s" x="786" y="198">ESP32-S3 · OV7670</text><text class="t-s" x="786" y="215">JPEG capture · motion alert</text>
+      <rect class="cloud" x="770" y="280" width="190" height="64" rx="10"/><text class="t-h" x="786" y="306">LLM + vision (Groq)</text><text class="t-s" x="786" y="326">language · scene captioning</text>
+      <rect class="cloud" x="770" y="360" width="190" height="60" rx="10"/><text class="t-h" x="786" y="386">Telegram · Open-Meteo</text><text class="t-s" x="786" y="405">Bot API · weather</text>
+      <!-- arrows -->
+      <path class="ln2" d="M210 83H290"/><path class="ln2" d="M210 213H290"/><path class="ln" d="M290 343H210"/>
+      <path class="ln" d="M690 78H770"/><path class="ln2" d="M690 198H770"/><path class="ln2" d="M690 312H770"/><path class="ln2" d="M690 390H770"/>
+      <text class="t-s" x="708" y="70">mood</text><text class="t-s" x="704" y="190">JPEG</text><text class="t-s" x="706" y="304">API</text><text class="t-s" x="706" y="382">API</text>
+    </svg>
+    <figcaption><b>Fig. 1.</b> Neura architecture. Modules M1–M6 run inside the core server; all actuators and sensors are reached over local HTTP. Cloud calls are gated by the energy manager (M2).</figcaption>
+  </figure>
+</section>
+
+<!-- 3 MODULES -->
+<section class="sec" id="modules">
+  <div class="sec-head"><span class="no">03</span><h2>Modules and Methods</h2></div>
+  <p class="lead">Each module is independently testable from the live console and from the self-test in Section 08.</p>
+  <div class="grid g3">
+    <article class="card mod-card"><span class="no">M1</span><h3>Voice pipeline</h3>
+      <p>Speech is recognised in the browser (Web Speech API), submitted once per utterance and processed by a single-flight server queue.</p>
+      <ul><li>Final-result-only submission; interim text is display-only</li><li>Request-ID cache + 6 s utterance de-duplication</li><li>Echo guard: the microphone is muted while Neura speaks</li></ul>
+      <span class="tag">Web Speech API</span><span class="tag">idempotency</span><br><span class="live-chip" id="m-voice">duplicates blocked: –</span></article>
+    <article class="card mod-card"><span class="no">M2</span><h3>Energy-aware wake / sleep</h3>
+      <p>The voice commands “wake up” and “go to sleep” switch the robot between full-power and low-power duty cycles.</p>
+      <ul><li>Sleep: camera stream suspended, AI calls gated, display dimmed, UI polling slowed</li><li>Due reminders automatically wake the robot</li><li>Savings quantified with an explicit power model</li></ul>
+      <span class="tag t">duty cycling</span><span class="tag t">gating</span><br><span class="live-chip" id="m-energy">estimated saving: –</span></article>
+    <article class="card mod-card"><span class="no">M3</span><h3>Scene understanding → Telegram</h3>
+      <p>On request, or periodically on patrol, an Eye Board frame is described by a vision-language model and sent to Telegram with the photo.</p>
+      <ul><li>People, objects, activity and anomalies in 2–3 sentences</li><li>No identification of individuals by name</li><li>Inbound Telegram commands: /photo /scene /status</li></ul>
+      <span class="tag">VLM</span><span class="tag">Telegram Bot API</span><br><span class="live-chip" id="m-scene">scene reports: –</span></article>
+    <article class="card mod-card"><span class="no">M4</span><h3>Long-term memory</h3>
+      <p>A persistent store of facts (“remember that …”, auto-extracted preferences) and a conversation log, retrieved by relevance.</p>
+      <ul><li>Keyword retrieval with Indic-script tokenisation</li><li>Top-k memories injected into the LLM prompt</li><li>Scene descriptions are recallable (“what did you see?”)</li></ul>
+      <span class="tag a">retrieval</span><span class="tag a">persistence</span><br><span class="live-chip" id="m-mem">memory: –</span></article>
+    <article class="card mod-card"><span class="no">M5</span><h3>Multilingual interaction</h3>
+      <p>English, Hindi and Kannada only, by design, for focused quality.</p>
+      <ul><li>Unicode-script detection (Devanagari, Kannada)</li><li>Localised command set and replies; LLM answers in the user’s language</li><li>Recognition and synthesis locale switch: en-IN · hi-IN · kn-IN</li></ul>
+      <span class="tag">en-IN</span><span class="tag">hi-IN</span><span class="tag">kn-IN</span><br><span class="live-chip" id="m-lang">active language: EN</span></article>
+    <article class="card mod-card"><span class="no">M6</span><h3>Smart scheduler</h3>
+      <p>Organises tasks by urgency and priority and alerts ahead of time and when due.</p>
+      <ul><li>“Remind me to submit the report at 5 pm”, “in 10 minutes”, “tomorrow at 9”</li><li>Heads-up + due alerts; daily/weekly repeats; snooze</li><li>Alerts on screen, voice, face (alert mood) and Telegram</li></ul>
+      <span class="tag t">NL parsing</span><span class="tag t">alerts</span><br><span class="live-chip" id="m-sched">open tasks: –</span></article>
+  </div>
+  <div class="card" style="margin-top:16px">
+    <h3>Language coverage <small>English · हिन्दी · ಕನ್ನಡ</small></h3>
+    <div class="lang-demo">
+      <div class="card"><div class="big">Wake up</div><span class="tag">EN</span> “wake up”, “good morning” · “go to sleep”</div>
+      <div class="card"><div class="big">उठो · सो जाओ</div><span class="tag">हिन्दी</span> “तुम्हें किसने बनाया?”, “समय क्या है?”</div>
+      <div class="card"><div class="big">ಎದ್ದೇಳು · ಮಲಗು</div><span class="tag">ಕನ್ನಡ</span> “ಸಮಯ ಎಷ್ಟು?”, “ನಿನ್ನ ಕ್ಯಾಪ್ಟನ್ ಯಾರು?”</div>
+    </div>
+  </div>
+</section>
+
+<!-- 4 LIVE CONSOLE -->
+<section class="sec" id="console">
+  <div class="sec-head"><span class="no">04</span><h2>Live Experimental Console</h2></div>
+  <p class="lead">Real-time interface to the running system: robot state, trilingual voice chat, camera, scene analysis, Telegram and the event log.</p>
+  <div class="console"><div class="cwrap">
+
+    <div class="cpanel c-avatar">
+      <h3>Robot state <span class="r" id="mood-tag">–</span></h3>
+      <div class="avatar-wrap"><svg id="face" viewBox="0 0 320 240" role="img" aria-label="Neura's face"></svg></div>
+      <div class="state-line"><span>mode <b id="mode-val">–</b></span><span id="mood-sub">–</span></div>
+      <div class="chips" id="mood-chips">
+        <button data-mood="happy">happy</button><button data-mood="neutral">calm</button><button data-mood="surprised">surprised</button>
+        <button data-mood="sad">sad</button><button data-mood="angry">angry</button><button data-mood="alert">alert</button>
+      </div>
+      <div class="row">
+        <button class="btn" id="btn-sleep" type="button">😴 Sleep</button>
+        <button class="btn" id="btn-photo" type="button">📸 Photo</button>
+      </div> 
+      <div class="row">
+        <button class="btn" id="btn-guard" type="button">🛡 Guard: off</button>
+        <button class="btn" id="btn-diag" type="button">🩺 Check-up</button>
+      </div>
+      <div class="themes"><span>face profile</span>
+        <button class="dot sunny" data-theme="sunny" title="sunny" type="button"></button><button class="dot white" data-theme="white" title="white" type="button"></button>
+        <button class="dot sky" data-theme="sky" title="sky" type="button"></button><button class="dot night" data-theme="night" title="night" type="button"></button>
+      </div>
+      <div id="diag-box" class="diag" hidden></div>
+    </div>
+
+    <div class="cpanel c-chat">
+      <h3>Voice &amp; chat <span class="r" id="chat-lat">latency –</span></h3>
+      <div class="voice-bar">
+        <div class="seg" id="lang-seg" role="group" aria-label="Language">
+          <button data-lang="en" class="on" type="button">EN</button><button data-lang="hi" type="button">हिन्दी</button><button data-lang="kn" type="button">ಕನ್ನಡ</button>
+        </div>
+        <span class="mic-state" id="mic-state">mic idle</span>
+        <span class="mic-state" id="tts-note" hidden></span>
+      </div>
+      <div class="chatlog" id="chatlog"><div class="hint">Speak or type in English, हिन्दी or ಕನ್ನಡ. Try “remember that my presentation is tomorrow”, “remind me to rehearse in 2 minutes”, or “what do you see?”.</div></div>
+      <form class="send" id="chat-form" autocomplete="off">
+        <input id="chat-input" type="text" placeholder="Type a message…" maxlength="300" aria-label="Message">
+        <button class="btn primary" type="submit" id="send-btn">Send</button>
+        <button class="btn" type="button" id="voice-btn" title="Speak to Neura">🎙 Speak</button>
+      </form>
+      <div class="checks">
+        <label><input type="checkbox" id="speak-out" checked> speak replies</label>
+        <label><input type="checkbox" id="hands-free"> hands-free (auto-listen)</label>
+        <label>voice <select id="tts-mode" style="flex:none;padding:2px 6px;font-size:12px"><option value="browser">browser</option><option value="server">laptop (macOS say)</option></select></label>
+      </div>
+      <div class="suggest" id="suggest"></div>
+    </div>
+
+    <div class="cpanel c-cam">
+      <h3>Camera eye <span class="badges"><span class="badge" id="b-guard">guard off</span><span class="badge" id="b-ms">– ms</span></span></h3>
+      <div class="camwrap" id="camwrap"><img id="cam" alt="Live view from the Eye Board"><div class="camover" id="camover">Camera stream suspended<br>(low-power sleep)</div></div>
+      <div class="row">
+        <button class="btn" id="btn-cam-reload" type="button">↻ Reload</button>
+        <a class="btn" href="/api/snapshot.jpg" target="_blank" rel="noopener">⬇ Snapshot</a>
+      </div>
+    </div>
+
+    <div class="cpanel c-scene">
+      <h3>Scene understanding <span class="r" id="scene-meta">–</span></h3>
+      <div class="pipe"><span>Eye Board frame</span><em>→</em><span>vision-language model</span><em>→</em><span>description</span><em>→</em><span>Telegram + memory</span></div>
+      <div class="row">
+        <button class="btn primary" id="btn-scene" type="button">🔎 Describe scene → Telegram</button>
+        <button class="btn" id="btn-patrol" type="button">⏱ Patrol: off</button>
+      </div>
+      <div class="scene-last" id="scene-last"><p style="grid-column:1/-1;color:var(--con-muted)">No scene analysed yet. Press the button, or say “what do you see?”.</p></div>
+    </div>
+
+    <div class="cpanel c-dev">
+      <h3>Network nodes</h3>
+      <table class="devtable">
+        <tr><td>Laptop</td><td id="d-laptop">–</td><td></td></tr>
+        <tr><td>Face Board</td><td id="d-face-ip">–</td><td id="d-face-info">–</td></tr>
+        <tr><td>Eye Board</td><td id="d-eye-ip">–</td><td id="d-eye-info">–</td></tr>
+      </table>
+      <div class="row"><button class="btn" id="btn-scan" type="button">🔍 Discover</button><button class="btn" id="btn-edit" type="button">✏ Manual IP</button></div>
+      <form id="edit-form" class="edit" hidden><input id="in-face" placeholder="Face IP"><input id="in-eye" placeholder="Eye IP"><button class="btn primary" type="submit">Save</button></form>
+      <p class="sub">Phone link: <b id="phone-link">–</b></p>
+    </div>
+
+    <div class="cpanel c-tg">
+      <h3>Telegram channel <span class="r" id="tg-bot">–</span></h3>
+      <div class="chatlog tg" id="tglog"><div class="hint">Messages and scene reports exchanged with the bot appear here. From your phone try <b>/scene</b>, <b>/photo</b>, <b>/tasks</b>.</div></div>
+      <form class="send" id="tg-form" autocomplete="off"><input id="tg-input" type="text" placeholder="Message to Telegram…" maxlength="500"><button class="btn primary" type="submit">Send</button></form>
+    </div>
+
+    <div class="cpanel c-feed">
+      <h3>Event log</h3>
+      <div class="feed" id="feed"></div>
+    </div>
+  </div></div>
+</section>
+
+<!-- 5 ENERGY -->
+<section class="sec" id="energy">
+  <div class="sec-head"><span class="no">05</span><h2>Energy-Aware Wake / Sleep Duty Cycling</h2></div>
+  <p class="lead">Saying <b>“go to sleep”</b> moves Neura into a low-power duty cycle; saying <b>“wake up”</b> restores full operation. Idle time is the dominant share of a desk robot’s day, so converting idle time into sleep time yields the largest saving.</p>
+  <div class="kpis">
+    <div class="kpi hl"><div class="v" id="e-saved">–<small>%</small></div><div class="l">estimated energy saved (this session)</div></div>
+    <div class="kpi"><div class="v" id="e-duty">–<small>%</small></div><div class="l">active duty cycle</div></div>
+    <div class="kpi"><div class="v" id="e-wh">–<small> Wh</small></div><div class="l">used vs <span id="e-base">–</span> Wh always-on</div></div>
+    <div class="kpi"><div class="v" id="e-cyc">–</div><div class="l">sleep / wake cycles</div></div>
+    <div class="kpi"><div class="v" id="e-gated">–</div><div class="l">AI calls avoided while asleep</div></div>
+  </div>
+  <div class="grid g2">
+    <div class="card"><h3>Mechanisms engaged during sleep</h3>
+      <ol class="mech">
+        <li><div><b>Processing gate.</b> Language and vision model calls are blocked; only wake commands are interpreted, so no cloud inference or tokens are spent while idle.</div></li>
+        <li><div><b>Camera stream suspended.</b> The MJPEG proxy stops requesting frames from the Eye Board, removing the periodic capture and Wi-Fi traffic.</div></li>
+        <li><div><b>Display dimmed.</b> The Face Board shows the sleep face and its backlight is lowered (PWM, when the backlight pin is wired).</div></li>
+        <li><div><b>Reduced polling.</b> The dashboard refresh rate drops from 1.2 s to 3 s.</div></li>
+        <li><div><b>Event wake-up.</b> A due reminder wakes the robot automatically, so sleeping never causes a missed alert.</div></li>
+      </ol>
+      <div class="formula">E = ∫ P(t) dt ≈ P<sub>active</sub>·t<sub>active</sub> + P<sub>sleep</sub>·t<sub>sleep</sub> &nbsp;|&nbsp; saving = 1 − E / (P<sub>active</sub>·t<sub>total</sub>)</div>
+      <p class="caption">Model parameters: P<sub>active</sub> = <b id="p-act">–</b> W, P<sub>sleep</sub> = <b id="p-slp">–</b> W (configurable via <code>POWER_ACTIVE_W</code>, <code>POWER_SLEEP_W</code>).</p>
+      <div class="note"><b>Methodology note.</b> Figures are model-based estimates from assumed power constants. Validation with an inline current sensor (e.g., INA219) is listed under future work.</div>
+    </div>
+    <div class="card"><h3>Session power timeline <small>live</small></h3>
+      <div class="chart" id="chart-timeline"></div>
+      <div class="legend"><span><b style="background:var(--accent)"></b>active (P<sub>a</sub>)</span><span><b style="background:var(--teal)"></b>sleep (P<sub>s</sub>)</span></div>
+      <h3 style="margin-top:18px">Projected daily saving <small>8-hour workday</small></h3>
+      <div class="slider"><label for="idle-range">Idle share of day</label><input type="range" id="idle-range" min="0" max="100" value="60"><output id="idle-out">60%</output></div>
+      <div class="chart" id="chart-proj"></div>
+      <p class="caption" id="proj-text">–</p>
+    </div>
+  </div>
+</section>
+
+<!-- 6 SCHEDULER -->
+<section class="sec" id="scheduler">
+  <div class="sec-head"><span class="no">06</span><h2>Smart Scheduler and Alerting</h2></div>
+  <p class="lead">Tasks are ordered by an urgency score (time to due, weighted by priority). A heads-up alert is raised ahead of time and a due alert at the deadline, by on-screen banner, voice, the robot’s alert face and Telegram.</p>
+  <div class="grid g2">
+    <div class="card"><h3>Add a task</h3>
+      <form id="task-form" autocomplete="off">
+        <div class="formgrid">
+          <div class="field" style="grid-column:1/-1"><label for="t-title">title</label><input id="t-title" required maxlength="120" placeholder="e.g. Rehearse final presentation"></div>
+          <div class="field" style="grid-column:span 2"><label for="t-due">due</label><input id="t-due" type="datetime-local" required></div>
+          <div class="field"><label for="t-prio">priority</label><select id="t-prio"><option value="normal">normal</option><option value="high">high</option><option value="low">low</option></select></div>
+          <div class="field"><label for="t-rep">repeat</label><select id="t-rep"><option value="none">none</option><option value="daily">daily</option><option value="weekly">weekly</option></select></div>
+          <div class="field"><label for="t-lead">heads-up (min)</label><input id="t-lead" type="number" min="0" max="240" value="10"></div>
+        </div>
+        <div class="row" style="margin-top:12px"><button class="btn primary" type="submit" style="flex:none">+ Add task</button></div>
+      </form>
+      <div class="inline"><input id="nl-input" placeholder="…or in words: remind me to call mom tomorrow at 5 pm"><button class="btn" id="nl-btn" type="button">Add</button></div>
+      <p class="caption">Natural language works in English (voice or text): “in 10 minutes”, “at 5:30 pm”, “tomorrow at 9”, “on Friday”, “every day”.</p>
+    </div>
+    <div class="card"><h3>Schedule <small id="sched-meta">–</small></h3><div class="tasklist" id="tasklist"></div></div>
+  </div>
+</section>
+
+<!-- 7 MEMORY -->
+<section class="sec" id="memory">
+  <div class="sec-head"><span class="no">07</span><h2>Long-Term Memory</h2></div>
+  <p class="lead">Neura keeps a durable fact store and a rolling conversation log. For each new message, the most relevant memories are retrieved and supplied to the language model, which lets her answer questions such as “what did I say about my presentation?”.</p>
+  <div class="grid g2">
+    <div class="card"><h3>Recall <small id="mem-stats">–</small></h3>
+      <div class="inline" style="margin-top:0"><input id="mem-q" placeholder="Search memory… (try: presentation)"><button class="btn primary" id="mem-search" type="button">Recall</button></div>
+      <div class="facts" id="mem-results"></div>
+      <div class="inline"><input id="mem-add" placeholder="Add a fact manually…"><button class="btn" id="mem-add-btn" type="button">Remember</button></div>
+    </div>
+    <div class="card"><h3>Stored facts</h3><div class="facts" id="mem-facts"></div>
+      <div class="row" style="margin-top:10px"><button class="btn danger sm" id="mem-clear" type="button" style="flex:none">Clear all memory</button></div></div>
+  </div>
+</section>
+
+<!-- 8 EVALUATION -->
+<section class="sec" id="evaluation">
+  <div class="sec-head"><span class="no">08</span><h2>Evaluation and Verification</h2></div>
+  <p class="lead">The self-test exercises each module through the live API and reports pass/fail; vision and Telegram tests are skipped when credentials or hardware are not present. Metrics below are measured on the running system.</p>
+  <div class="grid g2">
+    <div class="card"><h3>Live system metrics</h3>
+      <div class="tablewrap"><table class="t">
+        <tr><th>Metric</th><th>Value</th></tr>
+        <tr><td>Last chat round-trip (local intent)</td><td class="m" id="x-chat">–</td></tr>
+        <tr><td>Eye Board status</td><td class="m" id="x-cam">–</td></tr>
+        <tr><td>Last scene-analysis time</td><td class="m" id="x-scene">–</td></tr>
+        <tr><td>Chats processed / duplicates blocked</td><td class="m" id="x-chats">–</td></tr>
+        <tr><td>Memory (messages / facts)</td><td class="m" id="x-mem">–</td></tr>
+        <tr><td>Estimated energy saved</td><td class="m" id="x-energy">–</td></tr>
+      </table></div>
+    </div>
+    <div class="card"><h3>Module self-test <small>live</small></h3>
+      <div class="row" style="margin-top:0"><button class="btn primary" id="btn-selftest" type="button" style="flex:none">▶ Run self-test</button></div>
+      <div class="tablewrap"><table class="t" id="selftest-table" style="margin-top:10px"><tr><th>Test</th><th>Expected</th><th>Result</th></tr></table></div>
+    </div>
+  </div>
+</section>
+
+<!-- 9 HARDWARE -->
+<section class="sec" id="hardware">
+  <div class="sec-head"><span class="no">09</span><h2>Hardware and Software Stack</h2></div>
+  <div class="grid g2" style="margin-top:16px">
+    <div class="card"><h3>Hardware</h3><div class="tablewrap"><table class="t">
+      <tr><th>Node</th><th>Specification</th><th>Role</th></tr>
+      <tr><td>Face Board</td><td class="m">ESP32 Dev Module · TFT (SPFD5408) · TFT_eSPI</td><td>Emotion display, mouth animation, backlight</td></tr>
+      <tr><td>Eye Board</td><td class="m">ESP32-S3 · OPI PSRAM · OV7670</td><td>JPEG capture, frame-difference motion alerts</td></tr>
+      <tr><td>Control host</td><td class="m">Laptop (macOS) · Python 3.10+</td><td>Orchestration, AI calls, storage</td></tr>
+      <tr><td>Network</td><td class="m">2.4 GHz Wi-Fi · HTTP/JSON</td><td>Local peripheral bus</td></tr>
+    </table></div></div>
+    <div class="card"><h3>Software</h3><div class="tablewrap"><table class="t">
+      <tr><th>Layer</th><th>Technology</th></tr>
+      <tr><td>Firmware</td><td class="m">Arduino-ESP32 · WebServer · HTTPS client</td></tr>
+      <tr><td>Server</td><td class="m">Python stdlib · ThreadingHTTPServer · JSON persistence</td></tr>
+      <tr><td>Language / vision</td><td class="m">Groq API · chat model + vision-language model</td></tr>
+      <tr><td>Speech</td><td class="m">Web Speech API (STT/TTS) · macOS <code>say</code></td></tr>
+      <tr><td>Messaging / data</td><td class="m">Telegram Bot API · Open-Meteo</td></tr>
+      <tr><td>Frontend</td><td class="m">HTML5 · CSS3 · vanilla JavaScript · inline SVG (no libraries)</td></tr>
+    </table></div></div>
+  </div>
+  <div class="card" style="margin-top:16px"><h3>Project team</h3>
+    <div class="team"><div class="person"><span class="avatar-i">D</span><div><b>Disha</b></div></div><div class="person"><span class="avatar-i">K</span><div><b>Keerthana</b></div></div><div class="person"><span class="avatar-i">S</span><div><b>Sukruthi</b></div></div></div>
+  </div>
+</section>
+
+<!-- 10 LIMITS -->
+<section class="sec" id="limits">
+  <div class="sec-head"><span class="no">10</span><h2>Limitations and Future Work</h2></div>
+  <div class="grid g2" style="margin-top:16px">
+    <div class="card"><h3>Current limitations</h3><ul class="clean">
+      <li>Energy figures are model-based; real consumption depends on board, backlight wiring and Wi-Fi conditions.</li>
+      <li>Scene understanding requires internet access and a vision-capable model; the OV7670 is low resolution.</li>
+      <li>Kannada speech output depends on a Kannada voice installed in the browser/OS; otherwise replies are shown as text.</li>
+      <li>Natural-language scheduling is English-only; the task form works in any language.</li>
+      <li>Memory retrieval is keyword-based, not embedding-based; the server targets a trusted private LAN.</li>
+    </ul></div>
+    <div class="card"><h3>Future work</h3><ul class="clean">
+      <li>Measure real power with an INA219 sensor and calibrate the duty-cycle model.</li>
+      <li>On-device wake-word detection so the microphone path can also sleep.</li>
+      <li>Embedding-based semantic memory and speaker-aware profiles.</li>
+      <li>Hindi / Kannada natural-language scheduling and offline speech models.</li>
+      <li>Authenticated remote access through a VPN relay.</li>
+    </ul></div>
+  </div>
+</section>
+</main>
+
+<footer><div class="wrap">
+  <div>Neura <span id="ver2"></span> · Disha, Keerthana &amp; Sukruthi · ACS College of Engineering, Bengaluru</div>
+  <div>Technologies: ESP32 · Telegram Bot API · Web Speech API · Groq API · Open-Meteo · <a href="#" id="btn-logout">log out</a></div>
+</div></footer>
+
+<div class="alertbar" id="alertbar" aria-live="assertive"></div>
+<div id="toast" class="toast" hidden></div>
+<script src="/app.js"></script>
+</body>
+</html>
